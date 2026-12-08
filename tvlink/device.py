@@ -22,16 +22,21 @@ class Device:
         self.port, self.baud, self.boot_delay = port, baud, boot_delay
 
     def connect(self):
-        if self._ser is None:
-            import serial
-            port = self.port or find_port()
-            if not port:
-                raise DeviceError("No Arduino found. Plug it in or pass --port (see `tvlink ports`).")
-            self._ser = serial.Serial(port, self.baud, timeout=1)
-            time.sleep(self.boot_delay)  # Arduino resets when the port opens
-            self._ser.reset_input_buffer()
-        if self._cmd("PING", 3) != "PONG":
-            raise DeviceError("Arduino did not answer PING. Is tv_link.ino uploaded?")
+        try:
+            if self._ser is None:
+                import serial
+                port = self.port or find_port()
+                if not port:
+                    raise DeviceError("No Arduino found. Plug it in or pass --port (see `tvlink ports`).")
+                self.port = port
+                self._ser = serial.Serial(port, self.baud, timeout=1)
+                time.sleep(self.boot_delay)  # Arduino resets when the port opens
+                self._ser.reset_input_buffer()
+            if self._cmd("PING", 3) != "PONG":
+                raise DeviceError("Arduino did not answer PING. Is tv_link.ino uploaded?")
+        except (DeviceError, OSError):
+            self.close()
+            raise
         return self
 
     def close(self):
@@ -49,7 +54,16 @@ class Device:
         raise DeviceError(f"Timed out waiting for reply to '{text}'")
 
     def send(self, code, repeats=0):
+        if not isinstance(code, (list, tuple)) or len(code) != 3:
+            raise DeviceError("Invalid IR code.")
         proto, addr, cmd = code
+        if not isinstance(proto, str) or proto.upper() not in ("NEC", "SAMSUNG", "LG", "SONY", "RC5"):
+            raise DeviceError("Unsupported IR protocol.")
+        if any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFF
+               for value in (addr, cmd)):
+            raise DeviceError("IR address and command must be 16-bit integers.")
+        if isinstance(repeats, bool) or not isinstance(repeats, int) or not 0 <= repeats <= 10:
+            raise DeviceError("Repeat count must be between 0 and 10.")
         reply = self._cmd(f"SEND {proto} {addr:#x} {cmd:#x} {repeats}", 3)
         if reply != "OK":
             raise DeviceError(f"Arduino said: {reply}")

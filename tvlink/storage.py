@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import tempfile
 
 DEFAULTS = {
     "active": "lg",
@@ -39,16 +40,24 @@ class Storage:
 
     def _load(self):
         if self.path.exists():
-            return json.loads(self.path.read_text())
+            if os.name == "posix":
+                os.chmod(self.path, 0o600)
+            return json.loads(self.path.read_text(encoding="utf-8"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.data = json.loads(json.dumps(DEFAULTS))
         self._save()
         return self.data
 
     def _save(self):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=2))
-        tmp.replace(self.path)
+        fd, temp_name = tempfile.mkstemp(prefix=f".{self.path.name}.", suffix=".tmp",
+                                         dir=self.path.parent)
+        tmp = Path(temp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(self.data, stream, indent=2)
+            tmp.replace(self.path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     @property
     def active(self) -> str:

@@ -15,6 +15,9 @@ not communicate with the Arduino.
 - Send common remote-control buttons from the command line or an interactive prompt.
 - Learn infrared codes from a physical remote (with an optional receiver module).
 - Switch between TV profiles and save learned codes locally.
+- Send a command from a one-off profile, remove learned buttons, and inspect
+  profile data as JSON.
+- Check Arduino connectivity from the command line.
 - Use a small browser-based remote.
 - Run the Python tests without an Arduino attached.
 
@@ -65,9 +68,13 @@ List profiles and buttons, then select your TV profile and send a command:
 
 ```sh
 tvlink list
+tvlink list --json
 tvlink profile samsung
 tvlink send power
 tvlink send vol_up --repeat 5
+tvlink send power --profile lg
+tvlink remove source --profile mytv
+tvlink status
 tvlink repl
 tvlink serve
 ```
@@ -81,7 +88,8 @@ tvlink --port COM3 ports
 ```
 
 Port auto-detection is used by default. `tvlink ports` lists available serial
-ports.
+ports. `--repeat` accepts values from 1 to 20 to avoid accidental command
+bursts.
 
 ### Learn codes from your remote
 
@@ -93,8 +101,9 @@ tvlink learn vol_up --profile mytv
 tvlink profile mytv
 ```
 
-Codes are saved in `~/.tvlink/codes.json`. Set the `TVLINK_HOME` environment
-variable to use a different directory.
+Codes are saved in `~/.tvlink/codes.json` with owner-only permissions on
+POSIX systems. Set the `TVLINK_HOME` environment variable to use a different
+directory.
 
 ## Development
 
@@ -117,9 +126,11 @@ The tests use a simulated Arduino and do not require connected hardware.
 - **Short range:** Use the transistor-driver circuit instead of driving the IR
   LED directly from D3.
 
-The web server binds to `127.0.0.1` by default. If you choose another host,
-remember that the remote has no authentication; only expose it on a network you
-trust.
+The web server is restricted to loopback addresses and checks the request host
+and origin. It also limits API request sizes, accepts only validated JSON
+operations, and applies a per-response Content Security Policy. It cannot be
+bound directly to a network interface; use an authenticated SSH tunnel if you
+need remote access.
 
 ## License
 
