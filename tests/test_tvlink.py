@@ -94,6 +94,7 @@ class T(unittest.TestCase):
              patch("tvlink.cli.Device", return_value=self.dev), \
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["send", "power", "--profile", "samsung"]), 0)
+            self.assertEqual(self.s.active, "lg")
             self.assertEqual(main(["remove", "power", "--profile", "samsung"]), 0)
         self.assertEqual(self.f.sent, ["SEND SAMSUNG 0x7 0x2 0"])
         with self.assertRaises(KeyError):
@@ -134,7 +135,11 @@ class T(unittest.TestCase):
             self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
 
         body = json.dumps({"button": "vol_up"}).encode()
-        with self._request(base + "/api/send", body, {"Content-Type": "application/json"}, "POST") as response:
+        with self._request(
+            base + "/api/send", body,
+            {"Content-Type": "application/json", "Origin": base},
+            "POST",
+        ) as response:
             self.assertEqual(response.status, 200)
         self.assertEqual(self.f.sent[-1], "SEND NEC 0x4 0x2 0")
 
